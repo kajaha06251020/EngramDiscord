@@ -1,6 +1,7 @@
 # bot/cogs/engram.py
 from __future__ import annotations
 
+import asyncio
 import logging
 
 import discord
@@ -36,7 +37,7 @@ class EngramCog(commands.Cog):
         await interaction.response.defer()
         forge = self._get_forge()
         try:
-            result = forge.query(topic, k=5)
+            result = await asyncio.to_thread(forge.query, topic, k=5)
             items = []
             # QueryResult.best and .avoid are list[tuple[Experience, float]]
             for exp, _score in result.best:
@@ -45,7 +46,7 @@ class EngramCog(commands.Cog):
                 items.append({"action": exp.action, "outcome": exp.outcome, "valence": exp.valence})
             embed = engram_query_embed(topic, items)
         except Exception as e:
-            logger.error("Query failed: %s", e)
+            logger.error("Query failed: %s", e, exc_info=True)
             embed = discord.Embed(
                 title="Query Error", description=str(e), color=discord.Color.red(),
             )
@@ -60,10 +61,10 @@ class EngramCog(commands.Cog):
         forge = self._get_forge()
         try:
             # Forge.status() returns: {total_experiences, total_skills, unapplied_skills}
-            stats = forge.status()
+            stats = await asyncio.to_thread(forge.status)
             embed = engram_status_embed(stats)
         except Exception as e:
-            logger.error("Status failed: %s", e)
+            logger.error("Status failed: %s", e, exc_info=True)
             embed = discord.Embed(
                 title="Status Error", description=str(e), color=discord.Color.red(),
             )
@@ -77,7 +78,7 @@ class EngramCog(commands.Cog):
         await interaction.response.defer()
         forge = self._get_forge()
         try:
-            skills = forge.crystallize()
+            skills = await asyncio.to_thread(forge.crystallize)
             if not skills:
                 embed = discord.Embed(
                     title="Crystallize", description="No new skills found.",
@@ -96,7 +97,7 @@ class EngramCog(commands.Cog):
                     color=discord.Color.gold(),
                 )
         except Exception as e:
-            logger.error("Crystallize failed: %s", e)
+            logger.error("Crystallize failed: %s", e, exc_info=True)
             embed = discord.Embed(
                 title="Crystallize Error", description=str(e), color=discord.Color.red(),
             )
