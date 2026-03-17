@@ -3,8 +3,6 @@ from __future__ import annotations
 import discord
 from discord.ext import commands
 
-from bot.utils.embeds import log_embed
-
 
 ROLES = [
     {"name": "Admin",       "color": discord.Color.red(),       "permissions": discord.Permissions(administrator=True)},

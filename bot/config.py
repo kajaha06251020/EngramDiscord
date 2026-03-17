@@ -13,6 +13,7 @@ class BotConfig:
     github_webhook_secret: str
     anthropic_api_key: str
     engram_storage_path: str = "./data"
+    webhook_host: str = "127.0.0.1"
     webhook_port: int = 8080
     state_path: str = "config.json"
 
@@ -37,6 +38,7 @@ class BotConfig:
             github_webhook_secret=secret,
             anthropic_api_key=api_key,
             engram_storage_path=os.environ.get("ENGRAM_STORAGE_PATH", "./data"),
+            webhook_host=os.environ.get("WEBHOOK_HOST", "127.0.0.1"),
             webhook_port=int(os.environ.get("WEBHOOK_PORT", "8080")),
         )
 

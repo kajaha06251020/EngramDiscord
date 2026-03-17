@@ -47,6 +47,7 @@ class GitHubCog(commands.Cog, name="GitHub"):
         self._ci_channel: discord.TextChannel | None = None
         self._changelog_channel: discord.TextChannel | None = None
         self._queue = EventQueue(callback=self._send_embed, interval=1.2)
+        self._queue_task: asyncio.Task | None = None
 
     async def _send_embed(self, channel_key: str, event: dict) -> None:
         attr = _CHANNEL_MAP.get(channel_key)
@@ -71,7 +72,7 @@ class GitHubCog(commands.Cog, name="GitHub"):
             self.bot._webhook_app.router.add_post("/webhook/github", self.handle_webhook)
 
         # Start the rate-limited queue consumer
-        asyncio.create_task(self._queue.start())
+        self._queue_task = asyncio.create_task(self._queue.start())
 
     def _verify(self, body: bytes, signature: str) -> bool:
         return verify_github_signature(
@@ -180,6 +181,8 @@ class GitHubCog(commands.Cog, name="GitHub"):
 
     async def cog_unload(self) -> None:
         self._queue.stop()
+        if self._queue_task:
+            self._queue_task.cancel()
 
 
 async def setup(bot: commands.Bot) -> None:

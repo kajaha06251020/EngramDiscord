@@ -28,10 +28,11 @@ Engram-AI slash commands.
 | Variable | Description |
 |----------|-------------|
 | `DISCORD_TOKEN` | Bot token from Discord Developer Portal |
-| `GUILD_ID` | Target server ID |
+| `DISCORD_GUILD_ID` | Target server ID |
 | `GITHUB_WEBHOOK_SECRET` | HMAC secret for GitHub webhook verification |
 | `ANTHROPIC_API_KEY` | Anthropic API key for Engram-AI Forge |
 | `ENGRAM_STORAGE_PATH` | Path to Engram-AI data directory (default: `./data`) |
+| `WEBHOOK_HOST` | Bind address for webhook server (default: `127.0.0.1`) |
 | `WEBHOOK_PORT` | Port for aiohttp webhook server (default: `8080`) |
 
 ## GitHub Webhook Setup

@@ -21,7 +21,10 @@ class EventQueue:
                 channel_key, event = await asyncio.wait_for(self._queue.get(), timeout=0.5)
             except asyncio.TimeoutError:
                 continue
-            await self._callback(channel_key, event)
+            try:
+                await self._callback(channel_key, event)
+            except Exception:
+                pass  # callback is responsible for its own error handling
             await asyncio.sleep(self._interval)
 
     def stop(self) -> None:

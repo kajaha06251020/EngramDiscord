@@ -97,7 +97,7 @@ async def run_bot(config: BotConfig) -> None:
 
     runner = web.AppRunner(app)
     await runner.setup()
-    site = web.TCPSite(runner, "0.0.0.0", config.webhook_port)
+    site = web.TCPSite(runner, config.webhook_host, config.webhook_port)
 
     try:
         await asyncio.gather(bot.start(config.discord_token), site.start())
