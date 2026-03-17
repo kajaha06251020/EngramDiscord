@@ -3,12 +3,15 @@ from __future__ import annotations
 import discord
 from discord.ext import commands
 
+from bot.content.channels import build_description_embed
+
 
 ROLES = [
     {"name": "Admin",       "color": discord.Color.red(),       "permissions": discord.Permissions(administrator=True)},
     {"name": "Core Dev",    "color": discord.Color.orange(),    "permissions": discord.Permissions(manage_channels=True, manage_messages=True, manage_webhooks=True)},
     {"name": "Contributor", "color": discord.Color.gold(),      "permissions": discord.Permissions(send_messages=True, attach_files=True, create_public_threads=True, add_reactions=True)},
     {"name": "Tester",      "color": discord.Color.green(),     "permissions": discord.Permissions(send_messages=True, add_reactions=True)},
+    {"name": "Verified",    "color": discord.Color.teal(),      "permissions": discord.Permissions(send_messages=True, add_reactions=True, read_message_history=True)},
     {"name": "Community",   "color": discord.Color.blue(),      "permissions": discord.Permissions(send_messages=True, add_reactions=True, read_message_history=True)},
 ]
 
@@ -58,38 +61,40 @@ CATEGORIES = [
 
 def _build_overwrites(category_name, roles, default_role):
     overwrites = {default_role: discord.PermissionOverwrite(read_messages=False)}
+
     if category_name == "WELCOME":
         overwrites[default_role] = _view_only()
         for r in roles.values():
             overwrites[r] = _can_post()
     elif category_name == "DEVELOPMENT":
+        overwrites[roles["Verified"]] = _view_only()
         for name in ("Admin", "Core Dev", "Contributor"):
             overwrites[roles[name]] = _can_post()
-        for name in ("Tester", "Community"):
+        for name in ("Tester",):
             overwrites[roles[name]] = _view_only()
     elif category_name == "REPORTS":
-        overwrites[default_role] = _can_post()
+        overwrites[roles["Verified"]] = _can_post()
         for r in roles.values():
             overwrites[r] = _can_post()
     elif category_name == "ANNOUNCEMENTS":
-        overwrites[default_role] = _view_only()
+        overwrites[roles["Verified"]] = _view_only()
         for name in ("Admin", "Core Dev"):
             overwrites[roles[name]] = _can_post()
-        for name in ("Contributor", "Tester", "Community"):
+        for name in ("Contributor", "Tester"):
             overwrites[roles[name]] = _view_only()
     elif category_name == "BOT & CI":
-        overwrites[default_role] = _view_only()
+        overwrites[roles["Verified"]] = _view_only()
         for r in roles.values():
             overwrites[r] = _view_only()
     elif category_name == "COMMUNITY":
-        overwrites[default_role] = _can_post()
+        overwrites[roles["Verified"]] = _can_post()
         for r in roles.values():
             overwrites[r] = _can_post()
     elif category_name == "INTERNAL":
         for name in ("Admin", "Core Dev"):
             overwrites[roles[name]] = _can_post()
     elif category_name == "VOICE":
-        overwrites[default_role] = discord.PermissionOverwrite(connect=True, read_messages=True)
+        overwrites[roles["Verified"]] = discord.PermissionOverwrite(connect=True, read_messages=True)
         for r in roles.values():
             overwrites[r] = discord.PermissionOverwrite(connect=True, read_messages=True)
     return overwrites
@@ -120,6 +125,14 @@ class SetupCog(commands.Cog):
                 else:
                     ch = await category.create_text_channel(ch_def["name"])
                 channel_ids[ch_def["name"]] = ch.id
+        # Post and pin bilingual description embeds
+        for ch_name, ch_id in channel_ids.items():
+            ch = self.bot.get_channel(ch_id)
+            if ch and isinstance(ch, discord.TextChannel):
+                embed = build_description_embed(ch_name)
+                if embed:
+                    msg = await ch.send(embed=embed)
+                    await msg.pin()
         return channel_ids
 
     @commands.command(name="setup")
@@ -128,10 +141,10 @@ class SetupCog(commands.Cog):
         await ctx.send("Setting up server... This may take a moment.")
         roles = await self._create_roles(ctx.guild)
         channel_ids = await self._create_categories(ctx.guild, roles)
-        self.bot.config.save_state({
-            "channel_ids": channel_ids,
-            "role_ids": {name: role.id for name, role in roles.items()},
-        })
+        state = self.bot.config.load_state()
+        state["channel_ids"] = channel_ids
+        state["role_ids"] = {name: role.id for name, role in roles.items()}
+        self.bot.config.save_state(state)
         await ctx.send(f"Setup complete! Created {len(ROLES)} roles and {len(channel_ids)} channels.")
 
     @commands.command(name="sync")

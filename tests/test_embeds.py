@@ -66,3 +66,56 @@ class TestEngramEmbeds:
         stats = {"total_experiences": 42, "total_skills": 7, "unapplied_skills": 2}
         embed = engram_status_embed(stats)
         assert "42" in embed.description
+
+
+from bot.utils.embeds import audit_log_embed, filter_log_embed
+
+
+class TestAuditLogEmbed:
+    def test_returns_embed_with_correct_color(self):
+        embed = audit_log_embed(
+            event_type="Message Deleted",
+            color=discord.Color.red(),
+            user="TestUser (ID: 123)",
+            channel="#general",
+            details="Message content here",
+        )
+        assert isinstance(embed, discord.Embed)
+        assert embed.color == discord.Color.red()
+        assert "Message Deleted" in embed.title
+        assert "TestUser" in embed.description
+
+    def test_truncates_long_details(self):
+        long_details = "x" * 1500
+        embed = audit_log_embed(
+            event_type="Message Edited",
+            color=discord.Color.yellow(),
+            user="TestUser (ID: 123)",
+            channel="#general",
+            details=long_details,
+        )
+        assert len(embed.description) < 1200
+
+
+class TestFilterLogEmbed:
+    def test_spam_log(self):
+        embed = filter_log_embed(
+            trigger="Flood",
+            user="Spammer (ID: 456)",
+            channel="#general",
+            action="5min timeout",
+        )
+        assert isinstance(embed, discord.Embed)
+        assert embed.color == discord.Color.red()
+        assert "Flood" in embed.title or "Flood" in embed.description
+
+    def test_ngword_log(self):
+        embed = filter_log_embed(
+            trigger="Filtered word",
+            user="User (ID: 789)",
+            channel="#help",
+            action="Message deleted",
+            color=discord.Color.yellow(),
+        )
+        assert isinstance(embed, discord.Embed)
+        assert embed.color == discord.Color.yellow()

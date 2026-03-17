@@ -86,3 +86,40 @@ def engram_query_embed(topic: str, results: list[dict]) -> discord.Embed:
 def engram_status_embed(stats: dict) -> discord.Embed:
     lines = [f"**{k.replace('_', ' ').title()}:** {v}" for k, v in stats.items()]
     return discord.Embed(title="\U0001f4ca Engram-AI Status", description="\n".join(lines), color=discord.Color.blurple())
+
+
+def audit_log_embed(
+    event_type: str,
+    color: discord.Color,
+    user: str,
+    channel: str,
+    details: str,
+) -> discord.Embed:
+    truncated = details[:1000] if len(details) > 1000 else details
+    return discord.Embed(
+        title=f"📋 {event_type}",
+        description=(
+            f"**User:** {user}\n"
+            f"**Channel:** {channel}\n"
+            f"**Details:** {truncated}"
+        ),
+        color=color,
+    )
+
+
+def filter_log_embed(
+    trigger: str,
+    user: str,
+    channel: str,
+    action: str,
+    color: discord.Color = discord.Color.red(),
+) -> discord.Embed:
+    return discord.Embed(
+        title=f"🛡️ {trigger}",
+        description=(
+            f"**User:** {user}\n"
+            f"**Channel:** {channel}\n"
+            f"**Action:** {action}"
+        ),
+        color=color,
+    )
