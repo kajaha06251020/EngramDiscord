@@ -15,11 +15,9 @@ def _sign(secret: str, body: bytes) -> str:
 
 
 class TestGitHubCog:
-    def _make_cog(self):
-        bot = MagicMock()
-        bot.config = MagicMock()
-        bot.config.github_webhook_secret = "test-secret"
-        bot.config.load_state = MagicMock(return_value={
+    def _make_cog(self, mock_bot):
+        mock_bot.config.github_webhook_secret = "test-secret"
+        mock_bot.config.load_state = MagicMock(return_value={
             "channel_ids": {
                 "github-feed": 200, "issue-tracker": 201,
                 "ci-cd": 202, "changelog": 203,
@@ -37,17 +35,18 @@ class TestGitHubCog:
         def get_ch(cid):
             return {200: feed_ch, 201: issue_ch, 202: ci_ch, 203: changelog_ch}.get(cid)
 
-        bot.get_channel = MagicMock(side_effect=get_ch)
-        cog = GitHubCog(bot)
+        mock_bot.get_channel = MagicMock(side_effect=get_ch)
+        cog = GitHubCog(mock_bot)
         cog._feed_channel = feed_ch
         cog._issue_channel = issue_ch
         cog._ci_channel = ci_ch
         cog._changelog_channel = changelog_ch
-        return cog, feed_ch, issue_ch, ci_ch, changelog_ch
+        cog._queue.put = AsyncMock()
+        return cog
 
     @pytest.mark.asyncio
-    async def test_push_event_posts_to_feed(self):
-        cog, feed_ch, _, _, _ = self._make_cog()
+    async def test_push_event_enqueues_to_feed(self, mock_bot):
+        cog = self._make_cog(mock_bot)
         payload = {
             "ref": "refs/heads/main",
             "pusher": {"name": "alice"},
@@ -57,11 +56,14 @@ class TestGitHubCog:
             "compare": "https://example.com/compare",
         }
         await cog._handle_event("push", payload)
-        feed_ch.send.assert_called_once()
+        cog._queue.put.assert_called_once()
+        key, event = cog._queue.put.call_args.args
+        assert key == "feed"
+        assert event["embed"] is not None
 
     @pytest.mark.asyncio
-    async def test_issue_event_posts_to_tracker(self):
-        cog, _, issue_ch, _, _ = self._make_cog()
+    async def test_issue_event_enqueues_to_issue(self, mock_bot):
+        cog = self._make_cog(mock_bot)
         payload = {
             "action": "opened",
             "issue": {
@@ -72,11 +74,13 @@ class TestGitHubCog:
             },
         }
         await cog._handle_event("issues", payload)
-        issue_ch.send.assert_called_once()
+        cog._queue.put.assert_called_once()
+        key, _ = cog._queue.put.call_args.args
+        assert key == "issue"
 
     @pytest.mark.asyncio
-    async def test_pr_event_posts_to_feed(self):
-        cog, feed_ch, _, _, _ = self._make_cog()
+    async def test_pr_event_enqueues_to_feed(self, mock_bot):
+        cog = self._make_cog(mock_bot)
         payload = {
             "action": "opened",
             "pull_request": {
@@ -87,11 +91,13 @@ class TestGitHubCog:
             },
         }
         await cog._handle_event("pull_request", payload)
-        feed_ch.send.assert_called_once()
+        cog._queue.put.assert_called_once()
+        key, _ = cog._queue.put.call_args.args
+        assert key == "feed"
 
     @pytest.mark.asyncio
-    async def test_workflow_run_success(self):
-        cog, _, _, ci_ch, _ = self._make_cog()
+    async def test_workflow_run_success(self, mock_bot):
+        cog = self._make_cog(mock_bot)
         payload = {
             "action": "completed",
             "workflow_run": {
@@ -104,13 +110,14 @@ class TestGitHubCog:
             },
         }
         await cog._handle_event("workflow_run", payload)
-        ci_ch.send.assert_called_once()
-        embed = ci_ch.send.call_args.kwargs["embed"]
-        assert embed.color == discord.Color.green()
+        cog._queue.put.assert_called_once()
+        key, event = cog._queue.put.call_args.args
+        assert key == "ci"
+        assert event["embed"].color == discord.Color.green()
 
     @pytest.mark.asyncio
-    async def test_workflow_run_failure(self):
-        cog, _, _, ci_ch, _ = self._make_cog()
+    async def test_workflow_run_failure(self, mock_bot):
+        cog = self._make_cog(mock_bot)
         payload = {
             "action": "completed",
             "workflow_run": {
@@ -123,20 +130,21 @@ class TestGitHubCog:
             },
         }
         await cog._handle_event("workflow_run", payload)
-        ci_ch.send.assert_called_once()
-        embed = ci_ch.send.call_args.kwargs["embed"]
-        assert embed.color == discord.Color.red()
+        cog._queue.put.assert_called_once()
+        key, event = cog._queue.put.call_args.args
+        assert key == "ci"
+        assert event["embed"].color == discord.Color.red()
 
     @pytest.mark.asyncio
-    async def test_workflow_run_ignores_non_completed(self):
-        cog, _, _, ci_ch, _ = self._make_cog()
+    async def test_workflow_run_ignores_non_completed(self, mock_bot):
+        cog = self._make_cog(mock_bot)
         payload = {"action": "requested", "workflow_run": {"name": "Tests"}}
         await cog._handle_event("workflow_run", payload)
-        ci_ch.send.assert_not_called()
+        cog._queue.put.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_release_event_posts_to_changelog(self):
-        cog, _, _, _, changelog_ch = self._make_cog()
+    async def test_release_event_enqueues_to_changelog(self, mock_bot):
+        cog = self._make_cog(mock_bot)
         payload = {
             "action": "published",
             "release": {
@@ -147,14 +155,16 @@ class TestGitHubCog:
             },
         }
         await cog._handle_event("release", payload)
-        changelog_ch.send.assert_called_once()
+        cog._queue.put.assert_called_once()
+        key, _ = cog._queue.put.call_args.args
+        assert key == "changelog"
 
-    def test_invalid_signature(self):
-        cog, _, _, _, _ = self._make_cog()
+    def test_invalid_signature(self, mock_bot):
+        cog = self._make_cog(mock_bot)
         assert cog._verify(b'{"test": true}', "sha256=invalid") is False
 
-    def test_valid_signature(self):
-        cog, _, _, _, _ = self._make_cog()
+    def test_valid_signature(self, mock_bot):
+        cog = self._make_cog(mock_bot)
         body = b'{"test": true}'
         sig = _sign("test-secret", body)
         assert cog._verify(body, sig) is True
@@ -172,12 +182,11 @@ class TestWebhookHandler:
     """Test the aiohttp handle_webhook HTTP handler directly."""
 
     @pytest.mark.asyncio
-    async def test_valid_push_returns_200(self):
-        bot = MagicMock()
-        bot.config = MagicMock()
-        bot.config.github_webhook_secret = "secret"
-        bot.config.load_state = MagicMock(return_value={"channel_ids": {}})
-        cog = GitHubCog(bot)
+    async def test_valid_push_returns_200(self, mock_bot):
+        mock_bot.config.github_webhook_secret = "secret"
+        mock_bot.config.load_state = MagicMock(return_value={"channel_ids": {}})
+        cog = GitHubCog(mock_bot)
+        cog._queue.put = AsyncMock()
 
         body = json.dumps({"ref": "refs/heads/main", "pusher": {"name": "a"}, "commits": [], "compare": ""}).encode()
         sig = _sign("secret", body)
@@ -189,11 +198,9 @@ class TestWebhookHandler:
         assert resp.status == 200
 
     @pytest.mark.asyncio
-    async def test_invalid_sig_returns_403(self):
-        bot = MagicMock()
-        bot.config = MagicMock()
-        bot.config.github_webhook_secret = "secret"
-        cog = GitHubCog(bot)
+    async def test_invalid_sig_returns_403(self, mock_bot):
+        mock_bot.config.github_webhook_secret = "secret"
+        cog = GitHubCog(mock_bot)
 
         request = MagicMock()
         request.read = AsyncMock(return_value=b'{}')
@@ -203,11 +210,9 @@ class TestWebhookHandler:
         assert resp.status == 403
 
     @pytest.mark.asyncio
-    async def test_bad_json_returns_400(self):
-        bot = MagicMock()
-        bot.config = MagicMock()
-        bot.config.github_webhook_secret = "secret"
-        cog = GitHubCog(bot)
+    async def test_bad_json_returns_400(self, mock_bot):
+        mock_bot.config.github_webhook_secret = "secret"
+        cog = GitHubCog(mock_bot)
 
         body = b'not json'
         sig = _sign("secret", body)

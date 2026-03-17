@@ -60,6 +60,16 @@ def ci_result_embed(workflow: str, status: str, branch: str, url: str, duration:
     )
 
 
+def github_release_embed(tag: str, name: str, url: str, body: str | None = None) -> discord.Embed:
+    desc = f"**{name}**\n\n{(body or 'No description')[:500]}"
+    return discord.Embed(
+        title=f"\U0001f389 Release: {tag}",
+        description=desc,
+        url=url,
+        color=discord.Color.gold(),
+    )
+
+
 def engram_query_embed(topic: str, results: list[dict]) -> discord.Embed:
     lines = []
     for r in results[:5]:

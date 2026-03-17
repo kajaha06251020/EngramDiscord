@@ -2,7 +2,7 @@ import discord
 import pytest
 from bot.utils.embeds import (
     log_embed, github_pr_embed, github_push_embed, github_issue_embed,
-    ci_result_embed, engram_query_embed, engram_status_embed,
+    ci_result_embed, github_release_embed, engram_query_embed, engram_status_embed,
 )
 
 
@@ -38,6 +38,12 @@ class TestGitHubEmbeds:
     def test_issue_embed(self):
         embed = github_issue_embed(action="opened", title="Bug report", url="https://github.com/org/repo/issues/5", user="carol", body="Steps to reproduce...")
         assert "carol" in embed.description
+
+
+    def test_release_embed(self):
+        embed = github_release_embed(tag="v0.2.0", name="v0.2.0 Release", url="https://github.com/org/repo/releases/tag/v0.2.0", body="What's new...")
+        assert embed.color == discord.Color.gold()
+        assert "v0.2.0" in embed.title
 
 
 class TestCIEmbed:

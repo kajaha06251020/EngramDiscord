@@ -1,6 +1,7 @@
 # bot/cogs/github.py
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from datetime import datetime
@@ -10,12 +11,20 @@ from aiohttp import web
 from discord.ext import commands
 
 from bot.utils.embeds import (
-    github_pr_embed, github_push_embed, github_issue_embed, ci_result_embed, log_embed,
+    github_pr_embed, github_push_embed, github_issue_embed,
+    ci_result_embed, github_release_embed,
 )
 from bot.utils.webhook import verify_github_signature
 from bot.utils.queue import EventQueue
 
 logger = logging.getLogger("engram-bot.github")
+
+_CHANNEL_MAP = {
+    "feed": "_feed_channel",
+    "issue": "_issue_channel",
+    "ci": "_ci_channel",
+    "changelog": "_changelog_channel",
+}
 
 
 def _calc_duration(started: str, ended: str) -> str:
@@ -40,9 +49,13 @@ class GitHubCog(commands.Cog, name="GitHub"):
         self._queue = EventQueue(callback=self._send_embed, interval=1.2)
 
     async def _send_embed(self, channel_key: str, event: dict) -> None:
-        channel = getattr(self, f"_{channel_key}", None)
+        attr = _CHANNEL_MAP.get(channel_key)
+        channel = getattr(self, attr, None) if attr else None
         if channel:
-            await channel.send(embed=event["embed"])
+            try:
+                await channel.send(embed=event["embed"])
+            except discord.HTTPException as e:
+                logger.error("Failed to send to %s: %s", channel_key, e)
 
     @commands.Cog.listener()
     async def on_ready(self) -> None:
@@ -58,7 +71,7 @@ class GitHubCog(commands.Cog, name="GitHub"):
             self.bot._webhook_app.router.add_post("/webhook/github", self.handle_webhook)
 
         # Start the rate-limited queue consumer
-        self.bot.loop.create_task(self._queue.start())
+        asyncio.create_task(self._queue.start())
 
     def _verify(self, body: bytes, signature: str) -> bool:
         return verify_github_signature(
@@ -104,7 +117,7 @@ class GitHubCog(commands.Cog, name="GitHub"):
             commits=payload.get("commits", []),
             compare_url=payload.get("compare", ""),
         )
-        await self._feed_channel.send(embed=embed)
+        await self._queue.put("feed", {"embed": embed})
 
     async def _on_pr(self, payload: dict) -> None:
         if not self._feed_channel:
@@ -117,7 +130,7 @@ class GitHubCog(commands.Cog, name="GitHub"):
             user=pr.get("user", {}).get("login", "unknown"),
             body=pr.get("body"),
         )
-        await self._feed_channel.send(embed=embed)
+        await self._queue.put("feed", {"embed": embed})
 
     async def _on_issue(self, payload: dict) -> None:
         if not self._issue_channel:
@@ -130,7 +143,7 @@ class GitHubCog(commands.Cog, name="GitHub"):
             user=issue.get("user", {}).get("login", "unknown"),
             body=issue.get("body"),
         )
-        await self._issue_channel.send(embed=embed)
+        await self._queue.put("issue", {"embed": embed})
 
     async def _on_workflow_run(self, payload: dict) -> None:
         if payload.get("action") != "completed":
@@ -149,7 +162,7 @@ class GitHubCog(commands.Cog, name="GitHub"):
             url=run.get("html_url", ""),
             duration=duration,
         )
-        await self._ci_channel.send(embed=embed)
+        await self._queue.put("ci", {"embed": embed})
 
     async def _on_release(self, payload: dict) -> None:
         if payload.get("action") != "published":
@@ -157,16 +170,13 @@ class GitHubCog(commands.Cog, name="GitHub"):
         if not self._changelog_channel:
             return
         release = payload.get("release", {})
-        embed = discord.Embed(
-            title=f"\U0001f389 Release: {release.get('tag_name', '')}",
-            description=(
-                f"**{release.get('name', '')}**\n\n"
-                f"{(release.get('body') or 'No description')[:500]}"
-            ),
+        embed = github_release_embed(
+            tag=release.get("tag_name", ""),
+            name=release.get("name", ""),
             url=release.get("html_url", ""),
-            color=discord.Color.gold(),
+            body=release.get("body"),
         )
-        await self._changelog_channel.send(embed=embed)
+        await self._queue.put("changelog", {"embed": embed})
 
     async def cog_unload(self) -> None:
         self._queue.stop()
