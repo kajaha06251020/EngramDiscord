@@ -25,17 +25,27 @@ class EngramBot(commands.Bot):
         self.config = config
 
     async def setup_hook(self) -> None:
+        # Register persistent views BEFORE loading cogs
+        from bot.cogs.verification import VerifyView
+        self.add_view(VerifyView())
+
         from bot.cogs.setup import SetupCog
         from bot.cogs.welcome import WelcomeCog
         from bot.cogs.moderation import ModerationCog
         from bot.cogs.engram import EngramCog
         from bot.cogs.github import GitHubCog
+        from bot.cogs.verification import VerificationCog
+        from bot.cogs.content_filter import ContentFilterCog
+        from bot.cogs.audit_log import AuditLogCog
 
         await self.add_cog(SetupCog(self))
         await self.add_cog(WelcomeCog(self))
         await self.add_cog(ModerationCog(self))
         await self.add_cog(EngramCog(self))
         await self.add_cog(GitHubCog(self))
+        await self.add_cog(VerificationCog(self))
+        await self.add_cog(ContentFilterCog(self))
+        await self.add_cog(AuditLogCog(self))
 
         guild = discord.Object(id=self.config.guild_id)
         self.tree.copy_global_to(guild=guild)
@@ -69,6 +79,22 @@ class EngramBot(commands.Bot):
                             "WARN", "State Inconsistency",
                             "role_select_message_id references a deleted message. "
                             "Run `!roles` in #role-select to recreate.",
+                        )
+                        await log_channel.send(embed=embed)
+
+        rules_msg_id = state.get("rules_message_id")
+        if rules_msg_id:
+            rules_ch_id = state.get("channel_ids", {}).get("rules")
+            rules_ch = self.get_channel(rules_ch_id) if rules_ch_id else None
+            if rules_ch:
+                try:
+                    await rules_ch.fetch_message(rules_msg_id)
+                except discord.NotFound:
+                    if log_channel:
+                        embed = log_embed(
+                            "WARN", "State Inconsistency",
+                            "rules_message_id references a deleted message. "
+                            "Run `!postrules` in #rules to recreate.",
                         )
                         await log_channel.send(embed=embed)
 
