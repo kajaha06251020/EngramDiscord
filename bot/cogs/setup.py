@@ -3,6 +3,8 @@ from __future__ import annotations
 import discord
 from discord.ext import commands
 
+from bot.content.channels import build_description_embed
+
 
 ROLES = [
     {"name": "Admin",       "color": discord.Color.red(),       "permissions": discord.Permissions(administrator=True)},
@@ -123,6 +125,14 @@ class SetupCog(commands.Cog):
                 else:
                     ch = await category.create_text_channel(ch_def["name"])
                 channel_ids[ch_def["name"]] = ch.id
+        # Post and pin bilingual description embeds
+        for ch_name, ch_id in channel_ids.items():
+            ch = self.bot.get_channel(ch_id)
+            if ch and isinstance(ch, discord.TextChannel):
+                embed = build_description_embed(ch_name)
+                if embed:
+                    msg = await ch.send(embed=embed)
+                    await msg.pin()
         return channel_ids
 
     @commands.command(name="setup")

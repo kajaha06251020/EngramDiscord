@@ -132,3 +132,26 @@ class TestSetupCogExecution:
         roles_map = {name: MagicMock() for name in ["Admin", "Core Dev", "Contributor", "Tester", "Verified", "Community"]}
         await cog._create_categories(mock_guild, roles_map)
         assert mock_guild.create_category.call_count == len(CATEGORIES)
+
+    @pytest.mark.asyncio
+    async def test_posts_channel_descriptions(self, mock_bot, mock_guild):
+        mock_bot.config = MagicMock()
+        mock_category = MagicMock()
+        mock_category.id = 600
+        mock_msg = MagicMock()
+        mock_msg.pin = AsyncMock()
+        mock_channel = MagicMock(spec=discord.TextChannel)
+        mock_channel.id = 700
+        mock_channel.send = AsyncMock(return_value=mock_msg)
+        mock_category.create_text_channel = AsyncMock(return_value=mock_channel)
+        mock_category.create_voice_channel = AsyncMock(return_value=mock_channel)
+        mock_category.create_forum = AsyncMock(return_value=mock_channel)
+        mock_guild.create_category = AsyncMock(return_value=mock_category)
+        mock_guild.default_role = MagicMock()
+        mock_bot.get_channel = MagicMock(return_value=mock_channel)
+        cog = SetupCog(mock_bot)
+        roles_map = {name: MagicMock() for name in ["Admin", "Core Dev", "Contributor", "Tester", "Verified", "Community"]}
+        await cog._create_categories(mock_guild, roles_map)
+        embed_calls = [c for c in mock_channel.send.call_args_list if c.kwargs.get("embed")]
+        assert len(embed_calls) > 0, "No channel description embeds were posted"
+        mock_msg.pin.assert_called()
